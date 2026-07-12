@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JS Bin Tennis Game</title>
+  <style>
+    body {
+      margin: 0;
+      background: #2aa0a3; /* Custom background colour */
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Segoe UI', Helvetica, Arial, sans-serif;
+    }
+    canvas {
+      border: 4px solid #ffffff;
+      background-color: #1c6d6f; /* Matching complementary dark teal court */
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Game States: 'MENU' or 'PLAYING'
+    let gameState = 'MENU';
+    let gameMode = 'EASY'; // EASY, MEDIUM, HARD, 1V1
+
+    const ball = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        radius: 10,
+        speed: 7,
+        velocityX: 5,
+        velocityY: 5
+    };
+
+    const user = {
+        x: 10,
+        y: (canvas.height - 100) / 2,
+        width: 10,
+        height: 100,
+        score: 0
+    };
+
+    // Computer or Player 2
+    const com = {
+        x: canvas.width - 20,
+        y: (canvas.height - 100) / 2,
+        width: 10,
+        height: 100,
+        score: 0
+    };
+
+    // Keyboard Tracking for Player 2 (1v1 Mode)
+    const keys = { ArrowUp: false, ArrowDown: false };
+    window.addEventListener('keydown', e => { if(e.key in keys) keys[e.key] = true; });
+    window.addEventListener('keyup', e => { if(e.key in keys) keys[e.key] = false; });
+
+    // Menu Buttons Configuration
+    const buttons = [
+        { label: "Easy Mode", mode: "EASY", x: 250, y: 220, w: 300, h: 50 },
+        { label: "Medium Mode", mode: "MEDIUM", x: 250, y: 290, w: 300, h: 50 },
+        { label: "Hard Mode", mode: "HARD", x: 250, y: 360, w: 300, h: 50 },
+        { label: "Play 1v1 Against Friend", mode: "1V1", x: 250, y: 430, w: 300, h: 50 }
+    ];
+
+    function drawRect(x, y, w, h, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, h);
+    }
+
+    function drawArc(x, y, r, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2, false);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    function drawText(text, x, y, color, size = "80px", align = "center") {
+        ctx.fillStyle = color;
+        ctx.font = `bold ${size} 'Segoe UI', Helvetica, Arial, sans-serif`;
+        ctx.textAlign = align; 
+        ctx.fillText(text, x, y);
+    }
+
+    // Controls paddle position for Player 1 using desktop mouse tracking
+    canvas.addEventListener('mousemove', (evt) => {
+        let rect = canvas.getBoundingClientRect();
+        user.y = evt.clientY - rect.top - user.height / 2;
+    });
+
+    // Menu click tracking
+    canvas.addEventListener('click', (evt) => {
+        if (gameState !== 'MENU') return;
+
+        let rect = canvas.getBoundingClientRect();
+        let mouseX = evt.clientX - rect.left;
+        let mouseY = evt.clientY - rect.top;
+
+        buttons.forEach(btn => {
+            if (mouseX >= btn.x && mouseX <= btn.x + btn.w && mouseY >= btn.y && mouseY <= btn.y + btn.h) {
+                gameMode = btn.mode;
+                user.score = 0;
+                com.score = 0;
+                resetBall();
+                gameState = 'PLAYING';
+            }
+        });
+    });
+
+    function resetBall() {
+        ball.x = canvas.width / 2;
+        ball.y = canvas.height / 2;
+        ball.velocityX = (Math.random() > 0.5 ? 1 : -1) * 5;
+        ball.velocityY = (Math.random() > 0.5 ? 1 : -1) * 5;
+        ball.speed = 7;
+    }
+
+    function collision(b, p) {
+        p.top = p.y;
+        p.bottom = p.y + p.height;
+        p.left = p.x;
+        p.right = p.x + p.width;
+
+        b.top = b.y - b.radius;
+        b.bottom = b.y + b.radius;
+        b.left = b.x - b.radius;
+        b.right = b.x + b.radius;
+
+        return b.right > p.left && b.bottom > p.top && b.left < p.right && b.top < p.bottom;
+    }
+
+    function update() {
+        if (gameState === 'MENU') return;
+
+        // Move the ball
+        ball.x += ball.velocityX;
+        ball.y += ball.velocityY;
+
+        // Opponent movement logic
+        if (gameMode === '1V1') {
+            // Player 2 controls via Keyboard Arrow keys
+            if (keys.ArrowUp && com.y > 0) com.y -= 8;
+            if (keys.ArrowDown && com.y < canvas.height - com.height) com.y += 8;
+        } else {
+            // AI settings for CPU opponents
+            let aiSpeed = 0.05; // Easy default
+            if (gameMode === 'MEDIUM') aiSpeed = 0.09;
+            if (gameMode === 'HARD') aiSpeed = 0.14;
+
+            com.y += (ball.y - (com.y + com.height / 2)) * aiSpeed;
+        }
+
+        // Wall bounce logic
+        if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+            ball.velocityY = -ball.velocityY;
+        }
+
+        let player = ball.x < canvas.width / 2 ? user : com;
+
+        if (collision(ball, player)) {
+            let collidePoint = ball.y - (player.y + player.height / 2);
+            collidePoint = collidePoint / (player.height / 2);
+            
+            let angleRad = (Math.PI / 4) * collidePoint;
+            let direction = ball.x < canvas.width / 2 ? 1 : -1;
+            
+            ball.velocityX = direction * ball.speed * Math.cos(angleRad);
+            ball.velocityY = ball.speed * Math.sin(angleRad);
+            
+            ball.speed += 0.5; // Increases difficulty mid-rally
+        }
+
+        // Score tracker
+        if (ball.x - ball.radius < 0) {
+            com.score++;
+            if (com.score >= 10) gameState = 'MENU'; // Return to menu if someone wins
+            else resetBall();
+        } else if (ball.x + ball.radius > canvas.width) {
+            user.score++;
+            if (user.score >= 10) gameState = 'MENU';
+            else resetBall();
+        }
+    }
+
+    function render() {
+        // Clear court with background
+        drawRect(0, 0, canvas.width, canvas.height, "#1c6d6f");
+
+        if (gameState === 'MENU') {
+            // Render Title
+            drawText("TENNIS GAME", canvas.width / 2, 120, "#ffffff", "60px");
+            drawText("First to 10 points wins!", canvas.width / 2, 160, "rgba(255, 255, 255, 0.7)", "20px");
+
+            // Render buttons
+            buttons.forEach(btn => {
+                drawRect(btn.x, btn.y, btn.w, btn.h, "#ffffff");
+                drawText(btn.label, btn.x + btn.w / 2, btn.y + 33, "#1c6d6f", "20px");
+            });
+
+            // Control guidelines footer
+            drawText("P1: Mouse | P2 (1v1): Up/Down Arrow Keys", canvas.width / 2, 540, "#ffffff", "16px");
+
+        } else if (gameState === 'PLAYING') {
+            // Net partition line
+            drawRect(canvas.width / 2 - 2, 0, 4, canvas.height, "rgba(255, 255, 255, 0.3)");
+
+            // Current score metrics
+            drawText(user.score, canvas.width / 4, canvas.height / 4, "#ffffff", "80px");
+            drawText(com.score, 3 * canvas.width / 4, canvas.height / 4, "#ffffff", "80px");
+
+            // Mode Label header
+            drawText(gameMode, canvas.width / 2, 40, "rgba(255, 255, 255, 0.4)", "20px");
+
+            // Game items
+            drawRect(user.x, user.y, user.width, user.height, "#ffffff");
+            drawRect(com.x, com.y, com.width, com.height, "#ffffff");
+            drawArc(ball.x, ball.y, ball.radius, "#ffffff");
+        }
+    }
+
+    function gameLoop() {
+        update();
+        render();
+    }
+
+    // Loops at a steady 60 frames per second
+    setInterval(gameLoop, 1000 / 60);
+  </script>
+</body>
+</html>
